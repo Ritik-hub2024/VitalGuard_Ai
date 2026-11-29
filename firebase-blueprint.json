@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated clinician or administrator workspace profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "Clinician display name." },
+        "email": { "type": "string", "description": "Google account email (owner/admin only)." },
+        "workspaceRole": {
+          "type": "string",
+          "enum": ["PATIENT", "NURSE", "DOCTOR", "ADMIN"],
+          "description": "Selected workflow role in the app UI."
+        },
+        "department": { "type": "string", "description": "Clinical ward or department." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "workspaceRole", "createdAt", "updatedAt"]
+    },
+    "Doctor": {
+      "title": "Doctor",
+      "description": "Registered doctor record for patient assignment and dashboard triage.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized clinician UIDs." },
+        "doctorCode": { "type": "string", "description": "Short clinician identifier." },
+        "name": { "type": "string", "description": "Doctor full name." },
+        "specialty": { "type": "string", "description": "Medical specialty or unit." },
+        "linkedUserId": { "type": "string", "description": "Optional Firebase UID linked to this doctor." },
+        "isSimulated": { "type": "boolean", "description": "Whether this profile is synthetic demo data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["ownerId", "authorizedUids", "doctorCode", "name", "specialty", "isSimulated", "createdAt", "updatedAt"]
+    },
+    "Patient": {
+      "title": "Patient",
+      "description": "Monitored patient profile with doctor assignment and latest risk summary.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized clinician UIDs." },
+        "patientCode": { "type": "string", "description": "Synthetic patient identifier (e.g., PT-001)." },
+        "name": { "type": "string", "description": "Patient name or alias." },
+        "age": { "type": "integer", "description": "Patient age in years." },
+        "ward": { "type": "string", "description": "Assigned ward or bed." },
+        "assignedDoctorId": { "type": "string", "description": "Assigned Doctor document ID." },
+        "assignedDoctorName": { "type": "string", "description": "Assigned Doctor display name." },
+        "activeAlertId": { "type": "string", "description": "Current active alert document ID for deduplication." },
+        "alertEpisodeCounter": { "type": "integer", "description": "Monotonic episode counter for patient alerts." },
+        "latestRiskProbability": { "type": "number", "description": "Latest ML risk probability (0.0 - 1.0)." },
+        "latestRiskCategory": {
+          "type": "string",
+          "enum": ["NONE", "LOW RISK", "MODERATE RISK", "HIGH RISK"],
+          "description": "Latest risk category."
+        },
+        "latestVitalsSummary": { "type": "string", "description": "Readable latest vital signs summary." },
+        "isSimulated": { "type": "boolean", "description": "Whether patient is synthetic demonstration data." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp." }
+      },
+      "required": ["ownerId", "authorizedUids", "patientCode", "name", "age", "ward", "alertEpisodeCounter", "latestRiskProbability", "latestRiskCategory", "isSimulated", "createdAt", "updatedAt"]
+    },
+    "VitalObservation": {
+      "title": "VitalObservation",
+      "description": "Time-ordered physiological vital-sign measurement for a patient.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized clinician UIDs." },
+        "patientId": { "type": "string", "description": "Parent Patient document ID." },
+        "heartRate": { "type": "number", "description": "Heart rate in BPM." },
+        "systolicBp": { "type": "number", "description": "Systolic blood pressure in mmHg." },
+        "diastolicBp": { "type": "number", "description": "Diastolic blood pressure in mmHg." },
+        "spo2": { "type": "number", "description": "Oxygen saturation percentage." },
+        "respiratoryRate": { "type": "number", "description": "Respiratory rate in breaths/min." },
+        "temperatureC": { "type": "number", "description": "Body temperature in Celsius." },
+        "patientAge": { "type": "integer", "description": "Patient age snapshot at measurement time." },
+        "recordedByName": { "type": "string", "description": "Clinician name who recorded vitals." },
+        "isSimulated": { "type": "boolean", "description": "Clearly marks synthetic demo readings." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of observation." }
+      },
+      "required": ["ownerId", "authorizedUids", "patientId", "heartRate", "systolicBp", "diastolicBp", "spo2", "respiratoryRate", "temperatureC", "patientAge", "recordedByName", "isSimulated", "createdAt"]
+    },
+    "PredictionRecord": {
+      "title": "PredictionRecord",
+      "description": "Explainable ML deterioration risk prediction tied to a vital observation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized clinician UIDs." },
+        "patientId": { "type": "string", "description": "Parent Patient document ID." },
+        "observationId": { "type": "string", "description": "Associated VitalObservation document ID." },
+        "modelName": { "type": "string", "description": "ML model identifier (Logistic Regression or Random Forest)." },
+        "riskProbability": { "type": "number", "description": "Predicted deterioration probability (0.0 - 1.0)." },
+        "riskCategory": {
+          "type": "string",
+          "enum": ["LOW RISK", "MODERATE RISK", "HIGH RISK"],
+          "description": "Categorized risk tier."
+        },
+        "prototypeThreshold": { "type": "number", "description": "Project-defined prototype alert threshold." },
+        "abnormalCount": { "type": "integer", "description": "Count of abnormal physiological signals." },
+        "abnormalSignals": { "type": "array", "description": "Rule-based abnormal signal descriptions." },
+        "modelContributions": { "type": "array", "description": "Model feature contribution summaries." },
+        "featureSummary": { "type": "string", "description": "Engineered time-series feature summary." },
+        "predictionStatus": { "type": "string", "description": "COMPLETED or INSUFFICIENT_HISTORY_FALLBACK." },
+        "isSimulated": { "type": "boolean", "description": "Whether derived from simulated observation." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of prediction." }
+      },
+      "required": ["ownerId", "authorizedUids", "patientId", "observationId", "modelName", "riskProbability", "riskCategory", "prototypeThreshold", "abnormalCount", "abnormalSignals", "modelContributions", "featureSummary", "predictionStatus", "isSimulated", "createdAt"]
+    },
+    "ClinicalAlert": {
+      "title": "ClinicalAlert",
+      "description": "Deduplicated clinical alert following NEW -> ACKNOWLEDGED -> RESOLVED lifecycle.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized clinician UIDs." },
+        "patientId": { "type": "string", "description": "Patient document ID." },
+        "patientName": { "type": "string", "description": "Patient name snapshot." },
+        "assignedDoctorId": { "type": "string", "description": "Assigned doctor ID." },
+        "assignedDoctorName": { "type": "string", "description": "Assigned doctor name." },
+        "latestPredictionId": { "type": "string", "description": "Latest PredictionRecord document ID." },
+        "episodeNumber": { "type": "integer", "description": "Patient deterioration episode number." },
+        "riskProbability": { "type": "number", "description": "Latest risk probability (0.0 - 1.0)." },
+        "riskCategory": {
+          "type": "string",
+          "enum": ["MODERATE RISK", "HIGH RISK"],
+          "description": "Alert risk category."
+        },
+        "prototypeThreshold": { "type": "number", "description": "Prototype alert threshold used." },
+        "abnormalFlags": { "type": "integer", "description": "Count of abnormal vital flags." },
+        "contributingSignals": { "type": "array", "description": "Top contributing abnormal signals." },
+        "status": {
+          "type": "string",
+          "enum": ["NEW", "ACKNOWLEDGED", "RESOLVED"],
+          "description": "Alert lifecycle status."
+        },
+        "occurrenceCount": { "type": "integer", "description": "Number of deduplicated trigger events in this episode." },
+        "acknowledgedBy": { "type": "string", "description": "Clinician who acknowledged the alert." },
+        "resolutionNote": { "type": "string", "description": "Resolution note recorded by doctor." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Episode start server timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Latest deduplicated update timestamp." }
+      },
+      "required": ["ownerId", "authorizedUids", "patientId", "patientName", "latestPredictionId", "episodeNumber", "riskProbability", "riskCategory", "prototypeThreshold", "abnormalFlags", "contributingSignals", "status", "occurrenceCount", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit trail for patient, assignment, and alert lifecycle actions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Actor UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized UIDs." },
+        "actorName": { "type": "string", "description": "Actor display name." },
+        "actorRole": { "type": "string", "description": "Actor workflow role." },
+        "action": { "type": "string", "description": "Action identifier." },
+        "targetType": { "type": "string", "description": "Entity type affected." },
+        "targetId": { "type": "string", "description": "Entity document ID." },
+        "summary": { "type": "string", "description": "Human-readable audit description." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of audit event." }
+      },
+      "required": ["ownerId", "authorizedUids", "actorName", "actorRole", "action", "targetType", "targetId", "summary", "createdAt"]
+    },
+    "VitalRecord": {
+      "title": "VitalRecord",
+      "description": "Signed-in user physiological vital sign submission stored in the vitals collection with real-time risk status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the signed-in user." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized UIDs." },
+        "patientId": { "type": "string", "description": "Optional associated Patient document ID." },
+        "patientName": { "type": "string", "description": "Display name of the patient or user." },
+        "heartRate": { "type": "number", "description": "Heart rate in BPM." },
+        "systolicBp": { "type": "number", "description": "Systolic blood pressure in mmHg." },
+        "diastolicBp": { "type": "number", "description": "Diastolic blood pressure in mmHg." },
+        "bloodPressure": { "type": "string", "description": "Formatted blood pressure string (e.g., 120/80)." },
+        "spo2": { "type": "number", "description": "Oxygen saturation percentage." },
+        "respiratoryRate": { "type": "number", "description": "Respiratory rate in breaths/min." },
+        "temperatureC": { "type": "number", "description": "Body temperature in Celsius." },
+        "riskProbability": { "type": "number", "description": "Computed deterioration risk probability (0.0 - 1.0)." },
+        "riskCategory": {
+          "type": "string",
+          "enum": ["LOW RISK", "MODERATE RISK", "HIGH RISK"],
+          "description": "Computed prototype risk tier."
+        },
+        "statusIndicator": {
+          "type": "string",
+          "enum": ["NORMAL", "WATCH", "CRITICAL"],
+          "description": "Visual health status indicator for PatientDashboard."
+        },
+        "abnormalSignals": { "type": "array", "description": "Flagged abnormal vital signals." },
+        "recordedByName": { "type": "string", "description": "Name of person who recorded the vitals." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of submission." }
+      },
+      "required": ["userId", "authorizedUids", "heartRate", "systolicBp", "diastolicBp", "bloodPressure", "spo2", "respiratoryRate", "temperatureC", "riskProbability", "riskCategory", "statusIndicator", "recordedByName", "createdAt"]
+    },
+    "PatientThreshold": {
+      "title": "PatientThreshold",
+      "description": "Clinician-configured personalized physiological threshold bounds for an individual patient.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Creator UID." },
+        "authorizedUids": { "type": "array", "description": "Bounded list of authorized clinician UIDs." },
+        "patientId": { "type": "string", "description": "Target Patient document ID." },
+        "patientName": { "type": "string", "description": "Target Patient display name snapshot." },
+        "minHeartRate": { "type": "number", "description": "Lower normal heart rate threshold (BPM)." },
+        "maxHeartRate": { "type": "number", "description": "Upper normal heart rate threshold (BPM)." },
+        "minSystolicBp": { "type": "number", "description": "Lower normal systolic BP threshold (mmHg)." },
+        "maxSystolicBp": { "type": "number", "description": "Upper normal systolic BP threshold (mmHg)." },
+        "minDiastolicBp": { "type": "number", "description": "Lower normal diastolic BP threshold (mmHg)." },
+        "maxDiastolicBp": { "type": "number", "description": "Upper normal diastolic BP threshold (mmHg)." },
+        "minSpo2": { "type": "number", "description": "Minimum acceptable oxygen saturation (%)." },
+        "minRespiratoryRate": { "type": "number", "description": "Lower normal respiratory rate threshold (breaths/min)." },
+        "maxRespiratoryRate": { "type": "number", "description": "Upper normal respiratory rate threshold (breaths/min)." },
+        "minTemperatureC": { "type": "number", "description": "Lower normal body temperature threshold (C)." },
+        "maxTemperatureC": { "type": "number", "description": "Upper normal body temperature threshold (C)." },
+        "alertsEnabled": { "type": "boolean", "description": "Whether background threshold notifications are enabled." },
+        "updatedByName": { "type": "string", "description": "Clinician who last saved threshold limits." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on creation." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["ownerId", "authorizedUids", "patientId", "patientName", "minHeartRate", "maxHeartRate", "minSystolicBp", "maxSystolicBp", "minDiastolicBp", "maxDiastolicBp", "minSpo2", "minRespiratoryRate", "maxRespiratoryRate", "minTemperatureC", "maxTemperatureC", "alertsEnabled", "updatedByName", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private clinician profile and selected workflow mode."
+    },
+    "/doctors/{doctorId}": {
+      "schema": { "$ref": "#/entities/Doctor" },
+      "description": "Registered doctors available for patient assignment."
+    },
+    "/patients/{patientId}": {
+      "schema": { "$ref": "#/entities/Patient" },
+      "description": "Monitored patients with doctor assignments and latest risk summary."
+    },
+    "/patient_thresholds/{thresholdId}": {
+      "schema": { "$ref": "#/entities/PatientThreshold" },
+      "description": "Personalized per-patient physiological threshold limits configured by clinicians."
+    },
+    "/vitals/{vitalId}": {
+      "schema": { "$ref": "#/entities/VitalRecord" },
+      "description": "User-scoped vital sign records written by VitalSignEntry and streamed by PatientDashboard."
+    },
+    "/vital_observations/{observationId}": {
+      "schema": { "$ref": "#/entities/VitalObservation" },
+      "description": "Time-series physiological vital measurements."
+    },
+    "/predictions/{predictionId}": {
+      "schema": { "$ref": "#/entities/PredictionRecord" },
+      "description": "Explainable ML risk predictions."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/ClinicalAlert" },
+      "description": "Deduplicated clinical alerts with NEW -> ACKNOWLEDGED -> RESOLVED lifecycle."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable audit trail of clinical and admin actions."
+    }
+  }
+}

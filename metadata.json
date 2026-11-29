@@ -1,0 +1,6 @@
+{
+  "name": "VitalGuard AI",
+  "description": "Explainable AI-based early warning prototype for monitoring patient physiological time-series data and real-time clinical alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

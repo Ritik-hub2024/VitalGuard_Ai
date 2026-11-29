@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-vitalgua-ac3c3511-18a5-4f2e-9e08-dfad9f145c0a</string>
+    <string name="recaptcha_site_key" translatable="false">6Ld2YyQuAAAAAI-3dESgw2TULZNVF7KM3CbfGxyo</string>
+</resources>

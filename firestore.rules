@@ -1,0 +1,426 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedMember(data) {
+      return isSignedIn() && (
+        data.ownerId == request.auth.uid ||
+        (data.authorizedUids is list && request.auth.uid in data.authorizedUids)
+      );
+    }
+
+    function isValidAuthorizedUids(uids) {
+      return uids is list && uids.size() >= 1 && uids.size() <= 20 && uids[0] is string;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.workspaceRole in ['PATIENT', 'NURSE', 'DOCTOR'] &&
+             (!('department' in data) || (data.department is string && data.department.size() <= 80)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDoctor(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.doctorCode is string && data.doctorCode.size() >= 1 && data.doctorCode.size() <= 32 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.specialty is string && data.specialty.size() >= 2 && data.specialty.size() <= 80 &&
+             (!('linkedUserId' in data) || (data.linkedUserId is string && data.linkedUserId.size() <= 128)) &&
+             data.isSimulated is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPatient(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.patientCode is string && data.patientCode.size() >= 1 && data.patientCode.size() <= 32 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.age is int && data.age >= 0 && data.age <= 120 &&
+             data.ward is string && data.ward.size() >= 1 && data.ward.size() <= 64 &&
+             (!('assignedDoctorId' in data) || (data.assignedDoctorId is string && data.assignedDoctorId.size() <= 128)) &&
+             (!('assignedDoctorName' in data) || (data.assignedDoctorName is string && data.assignedDoctorName.size() <= 80)) &&
+             (!('activeAlertId' in data) || (data.activeAlertId is string && data.activeAlertId.size() <= 128)) &&
+             data.alertEpisodeCounter is int && data.alertEpisodeCounter >= 0 && data.alertEpisodeCounter <= 100000 &&
+             (data.latestRiskProbability is float || data.latestRiskProbability is int) &&
+             data.latestRiskProbability >= 0.0 && data.latestRiskProbability <= 1.0 &&
+             data.latestRiskCategory in ['NONE', 'LOW RISK', 'MODERATE RISK', 'HIGH RISK'] &&
+             (!('latestVitalsSummary' in data) || (data.latestVitalsSummary is string && data.latestVitalsSummary.size() <= 240)) &&
+             data.isSimulated is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidVitalObservation(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             isValidId(data.patientId) &&
+             (data.heartRate is float || data.heartRate is int) && data.heartRate >= 20 && data.heartRate <= 250 &&
+             (data.systolicBp is float || data.systolicBp is int) && data.systolicBp >= 40 && data.systolicBp <= 280 &&
+             (data.diastolicBp is float || data.diastolicBp is int) && data.diastolicBp >= 20 && data.diastolicBp <= 180 &&
+             data.diastolicBp < data.systolicBp &&
+             (data.spo2 is float || data.spo2 is int) && data.spo2 >= 40 && data.spo2 <= 100 &&
+             (data.respiratoryRate is float || data.respiratoryRate is int) && data.respiratoryRate >= 4 && data.respiratoryRate <= 70 &&
+             (data.temperatureC is float || data.temperatureC is int) && data.temperatureC >= 30.0 && data.temperatureC <= 43.0 &&
+             data.patientAge is int && data.patientAge >= 0 && data.patientAge <= 120 &&
+             data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80 &&
+             data.isSimulated is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPrediction(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             isValidId(data.patientId) &&
+             isValidId(data.observationId) &&
+             data.modelName is string && data.modelName.size() >= 2 && data.modelName.size() <= 64 &&
+             (data.riskProbability is float || data.riskProbability is int) && data.riskProbability >= 0.0 && data.riskProbability <= 1.0 &&
+             data.riskCategory in ['LOW RISK', 'MODERATE RISK', 'HIGH RISK'] &&
+             (data.prototypeThreshold is float || data.prototypeThreshold is int) && data.prototypeThreshold >= 0.0 && data.prototypeThreshold <= 1.0 &&
+             data.abnormalCount is int && data.abnormalCount >= 0 && data.abnormalCount <= 12 &&
+             isValidStringList(data.abnormalSignals, 15) &&
+             isValidStringList(data.modelContributions, 15) &&
+             data.featureSummary is string && data.featureSummary.size() <= 500 &&
+             data.predictionStatus in ['COMPLETED', 'INSUFFICIENT_HISTORY_FALLBACK'] &&
+             data.isSimulated is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidClinicalAlert(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             isValidId(data.patientId) &&
+             data.patientName is string && data.patientName.size() >= 2 && data.patientName.size() <= 80 &&
+             (!('assignedDoctorId' in data) || (data.assignedDoctorId is string && data.assignedDoctorId.size() <= 128)) &&
+             (!('assignedDoctorName' in data) || (data.assignedDoctorName is string && data.assignedDoctorName.size() <= 80)) &&
+             isValidId(data.latestPredictionId) &&
+             data.episodeNumber is int && data.episodeNumber >= 1 && data.episodeNumber <= 100000 &&
+             (data.riskProbability is float || data.riskProbability is int) && data.riskProbability >= 0.0 && data.riskProbability <= 1.0 &&
+             data.riskCategory in ['MODERATE RISK', 'HIGH RISK'] &&
+             (data.prototypeThreshold is float || data.prototypeThreshold is int) && data.prototypeThreshold >= 0.0 && data.prototypeThreshold <= 1.0 &&
+             data.abnormalFlags is int && data.abnormalFlags >= 0 && data.abnormalFlags <= 12 &&
+             isValidStringList(data.contributingSignals, 15) &&
+             data.status in ['NEW', 'ACKNOWLEDGED', 'RESOLVED'] &&
+             data.occurrenceCount is int && data.occurrenceCount >= 1 && data.occurrenceCount <= 100000 &&
+             (!('acknowledgedBy' in data) || (data.acknowledgedBy is string && data.acknowledgedBy.size() <= 80)) &&
+             (!('resolutionNote' in data) || (data.resolutionNote is string && data.resolutionNote.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAuditLog(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+             data.actorRole in ['PATIENT', 'NURSE', 'DOCTOR'] &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 64 &&
+             data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 40 &&
+             data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128 &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidVitalRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             (!('patientId' in data) || (data.patientId is string && data.patientId.size() <= 128)) &&
+             (!('patientName' in data) || (data.patientName is string && data.patientName.size() <= 80)) &&
+             (data.heartRate is float || data.heartRate is int) && data.heartRate >= 20 && data.heartRate <= 250 &&
+             (data.systolicBp is float || data.systolicBp is int) && data.systolicBp >= 40 && data.systolicBp <= 280 &&
+             (data.diastolicBp is float || data.diastolicBp is int) && data.diastolicBp >= 20 && data.diastolicBp <= 180 &&
+             data.diastolicBp < data.systolicBp &&
+             data.bloodPressure is string && data.bloodPressure.size() >= 3 && data.bloodPressure.size() <= 16 &&
+             (data.spo2 is float || data.spo2 is int) && data.spo2 >= 40 && data.spo2 <= 100 &&
+             (data.respiratoryRate is float || data.respiratoryRate is int) && data.respiratoryRate >= 4 && data.respiratoryRate <= 70 &&
+             (data.temperatureC is float || data.temperatureC is int) && data.temperatureC >= 30.0 && data.temperatureC <= 43.0 &&
+             (data.riskProbability is float || data.riskProbability is int) && data.riskProbability >= 0.0 && data.riskProbability <= 1.0 &&
+             data.riskCategory in ['LOW RISK', 'MODERATE RISK', 'HIGH RISK'] &&
+             data.statusIndicator in ['NORMAL', 'WATCH', 'CRITICAL'] &&
+             (!('abnormalSignals' in data) || isValidStringList(data.abnormalSignals, 15)) &&
+             data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPatientThreshold(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             isValidAuthorizedUids(data.authorizedUids) &&
+             isValidId(data.patientId) &&
+             data.patientName is string && data.patientName.size() >= 1 && data.patientName.size() <= 80 &&
+             (data.minHeartRate is float || data.minHeartRate is int) && data.minHeartRate >= 20 && data.minHeartRate <= 150 &&
+             (data.maxHeartRate is float || data.maxHeartRate is int) && data.maxHeartRate >= 50 && data.maxHeartRate <= 250 &&
+             data.minHeartRate < data.maxHeartRate &&
+             (data.minSystolicBp is float || data.minSystolicBp is int) && data.minSystolicBp >= 40 && data.minSystolicBp <= 180 &&
+             (data.maxSystolicBp is float || data.maxSystolicBp is int) && data.maxSystolicBp >= 80 && data.maxSystolicBp <= 280 &&
+             data.minSystolicBp < data.maxSystolicBp &&
+             (data.minDiastolicBp is float || data.minDiastolicBp is int) && data.minDiastolicBp >= 20 && data.minDiastolicBp <= 120 &&
+             (data.maxDiastolicBp is float || data.maxDiastolicBp is int) && data.maxDiastolicBp >= 40 && data.maxDiastolicBp <= 180 &&
+             data.minDiastolicBp < data.maxDiastolicBp &&
+             (data.minSpo2 is float || data.minSpo2 is int) && data.minSpo2 >= 50 && data.minSpo2 <= 99 &&
+             (data.minRespiratoryRate is float || data.minRespiratoryRate is int) && data.minRespiratoryRate >= 4 && data.minRespiratoryRate <= 30 &&
+             (data.maxRespiratoryRate is float || data.maxRespiratoryRate is int) && data.maxRespiratoryRate >= 10 && data.maxRespiratoryRate <= 70 &&
+             data.minRespiratoryRate < data.maxRespiratoryRate &&
+             (data.minTemperatureC is float || data.minTemperatureC is int) && data.minTemperatureC >= 30.0 && data.minTemperatureC <= 38.0 &&
+             (data.maxTemperatureC is float || data.maxTemperatureC is int) && data.maxTemperatureC >= 36.0 && data.maxTemperatureC <= 43.0 &&
+             data.minTemperatureC < data.maxTemperatureC &&
+             data.alertsEnabled is bool &&
+             data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 80 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isValidId(userId) &&
+                       isSignedIn() &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'workspaceRole', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'workspaceRole', 'department', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isSignedIn() &&
+                       request.auth.uid == userId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'workspaceRole', 'department', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /doctors/{doctorId} {
+      allow get: if isValidId(doctorId) && isAuthorizedMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(doctorId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'doctorCode', 'name', 'specialty', 'isSimulated', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'doctorCode', 'name', 'specialty', 'linkedUserId', 'isSimulated', 'createdAt', 'updatedAt']) &&
+                       isValidDoctor(incoming());
+
+      allow update: if isValidId(doctorId) &&
+                       isSignedIn() &&
+                       isValidDoctor(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isAuthorizedMember(existing()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'specialty', 'linkedUserId', 'authorizedUids', 'updatedAt']);
+
+      allow delete: if isValidId(doctorId) && isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    match /patients/{patientId} {
+      allow get: if isValidId(patientId) && isAuthorizedMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(patientId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'patientCode', 'name', 'age', 'ward', 'alertEpisodeCounter', 'latestRiskProbability', 'latestRiskCategory', 'isSimulated', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'patientCode', 'name', 'age', 'ward', 'assignedDoctorId', 'assignedDoctorName', 'activeAlertId', 'alertEpisodeCounter', 'latestRiskProbability', 'latestRiskCategory', 'latestVitalsSummary', 'isSimulated', 'createdAt', 'updatedAt']) &&
+                       isValidPatient(incoming());
+
+      allow update: if isValidId(patientId) &&
+                       isSignedIn() &&
+                       isValidPatient(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isAuthorizedMember(existing()) &&
+                       (
+                         // Action: Assign Doctor
+                         incoming().diff(existing()).affectedKeys().hasOnly(['assignedDoctorId', 'assignedDoctorName', 'authorizedUids', 'updatedAt']) ||
+                         // Action: Update Risk & Active Alert Episode
+                         incoming().diff(existing()).affectedKeys().hasOnly(['activeAlertId', 'alertEpisodeCounter', 'latestRiskProbability', 'latestRiskCategory', 'latestVitalsSummary', 'updatedAt']) ||
+                         // Action: Edit Patient Profile
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'age', 'ward', 'updatedAt'])
+                       );
+
+      allow delete: if isValidId(patientId) && isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    match /patient_thresholds/{thresholdId} {
+      allow get: if isValidId(thresholdId) && isSignedIn() && (resource == null || isAuthorizedMember(existing()));
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(thresholdId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().patientId == thresholdId &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'patientId', 'patientName', 'minHeartRate', 'maxHeartRate', 'minSystolicBp', 'maxSystolicBp', 'minDiastolicBp', 'maxDiastolicBp', 'minSpo2', 'minRespiratoryRate', 'maxRespiratoryRate', 'minTemperatureC', 'maxTemperatureC', 'alertsEnabled', 'updatedByName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'patientId', 'patientName', 'minHeartRate', 'maxHeartRate', 'minSystolicBp', 'maxSystolicBp', 'minDiastolicBp', 'maxDiastolicBp', 'minSpo2', 'minRespiratoryRate', 'maxRespiratoryRate', 'minTemperatureC', 'maxTemperatureC', 'alertsEnabled', 'updatedByName', 'createdAt', 'updatedAt']) &&
+                       isValidPatientThreshold(incoming()) &&
+                       (
+                         exists(/databases/$(database)/documents/patients/$(incoming().patientId)) ||
+                         existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
+                       );
+
+      allow update: if isValidId(thresholdId) &&
+                       isSignedIn() &&
+                       isValidPatientThreshold(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().patientId == existing().patientId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isAuthorizedMember(existing()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['patientName', 'authorizedUids', 'minHeartRate', 'maxHeartRate', 'minSystolicBp', 'maxSystolicBp', 'minDiastolicBp', 'maxDiastolicBp', 'minSpo2', 'minRespiratoryRate', 'maxRespiratoryRate', 'minTemperatureC', 'maxTemperatureC', 'alertsEnabled', 'updatedByName', 'updatedAt']);
+
+      allow delete: if isValidId(thresholdId) && isSignedIn() && existing().ownerId == request.auth.uid;
+    }
+
+    match /vitals/{vitalId} {
+      allow get: if isValidId(vitalId) && isSignedIn() &&
+                    (existing().userId == request.auth.uid || request.auth.uid in existing().authorizedUids);
+      allow list: if isSignedIn() &&
+                    (resource.data.userId == request.auth.uid || request.auth.uid in resource.data.authorizedUids);
+
+      allow create: if isValidId(vitalId) &&
+                       isSignedIn() &&
+                       incoming().userId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['userId', 'authorizedUids', 'heartRate', 'systolicBp', 'diastolicBp', 'bloodPressure', 'spo2', 'respiratoryRate', 'temperatureC', 'riskProbability', 'riskCategory', 'statusIndicator', 'recordedByName', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorizedUids', 'patientId', 'patientName', 'heartRate', 'systolicBp', 'diastolicBp', 'bloodPressure', 'spo2', 'respiratoryRate', 'temperatureC', 'riskProbability', 'riskCategory', 'statusIndicator', 'abnormalSignals', 'recordedByName', 'createdAt']) &&
+                       isValidVitalRecord(incoming());
+
+      allow update, delete: if false;
+    }
+
+    match /vital_observations/{observationId} {
+      allow get: if isValidId(observationId) && isAuthorizedMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(observationId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'patientId', 'heartRate', 'systolicBp', 'diastolicBp', 'spo2', 'respiratoryRate', 'temperatureC', 'patientAge', 'recordedByName', 'isSimulated', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'patientId', 'heartRate', 'systolicBp', 'diastolicBp', 'spo2', 'respiratoryRate', 'temperatureC', 'patientAge', 'recordedByName', 'isSimulated', 'createdAt']) &&
+                       isValidVitalObservation(incoming()) &&
+                       (
+                         exists(/databases/$(database)/documents/patients/$(incoming().patientId)) ||
+                         existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
+                       );
+
+      allow update, delete: if false;
+    }
+
+    match /predictions/{predictionId} {
+      allow get: if isValidId(predictionId) && isAuthorizedMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(predictionId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'patientId', 'observationId', 'modelName', 'riskProbability', 'riskCategory', 'prototypeThreshold', 'abnormalCount', 'abnormalSignals', 'modelContributions', 'featureSummary', 'predictionStatus', 'isSimulated', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'patientId', 'observationId', 'modelName', 'riskProbability', 'riskCategory', 'prototypeThreshold', 'abnormalCount', 'abnormalSignals', 'modelContributions', 'featureSummary', 'predictionStatus', 'isSimulated', 'createdAt']) &&
+                       isValidPrediction(incoming()) &&
+                       (
+                         exists(/databases/$(database)/documents/patients/$(incoming().patientId)) ||
+                         existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
+                       );
+
+      allow update, delete: if false;
+    }
+
+    match /alerts/{alertId} {
+      allow get: if isValidId(alertId) && isAuthorizedMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(alertId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().status == 'NEW' &&
+                       incoming().occurrenceCount == 1 &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'patientId', 'patientName', 'latestPredictionId', 'episodeNumber', 'riskProbability', 'riskCategory', 'prototypeThreshold', 'abnormalFlags', 'contributingSignals', 'status', 'occurrenceCount', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'patientId', 'patientName', 'assignedDoctorId', 'assignedDoctorName', 'latestPredictionId', 'episodeNumber', 'riskProbability', 'riskCategory', 'prototypeThreshold', 'abnormalFlags', 'contributingSignals', 'status', 'occurrenceCount', 'acknowledgedBy', 'resolutionNote', 'createdAt', 'updatedAt']) &&
+                       isValidClinicalAlert(incoming()) &&
+                       (
+                         exists(/databases/$(database)/documents/patients/$(incoming().patientId)) ||
+                         existsAfter(/databases/$(database)/documents/patients/$(incoming().patientId))
+                       );
+
+      // Terminal State Locking: RESOLVED alerts are immutable audit history.
+      allow update: if isValidId(alertId) &&
+                       isSignedIn() &&
+                       isValidClinicalAlert(incoming()) &&
+                       existing().status != 'RESOLVED' &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().patientId == existing().patientId &&
+                       incoming().episodeNumber == existing().episodeNumber &&
+                       incoming().createdAt == existing().createdAt &&
+                       isAuthorizedMember(existing()) &&
+                       (
+                         // Action: Deduplicated telemetry update on active NEW or ACKNOWLEDGED episode
+                         (
+                           incoming().status == existing().status &&
+                           incoming().occurrenceCount >= existing().occurrenceCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['latestPredictionId', 'riskProbability', 'riskCategory', 'abnormalFlags', 'contributingSignals', 'occurrenceCount', 'assignedDoctorId', 'assignedDoctorName', 'updatedAt'])
+                         ) ||
+                         // Action: Acknowledge (NEW -> ACKNOWLEDGED)
+                         (
+                           existing().status == 'NEW' &&
+                           incoming().status == 'ACKNOWLEDGED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedBy', 'updatedAt'])
+                         ) ||
+                         // Action: Resolve (NEW/ACKNOWLEDGED -> RESOLVED)
+                         (
+                           incoming().status == 'RESOLVED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acknowledgedBy', 'resolutionNote', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAuthorizedMember(existing());
+      allow list: if isSignedIn() && request.auth.uid in resource.data.authorizedUids;
+
+      allow create: if isValidId(logId) &&
+                       isSignedIn() &&
+                       incoming().ownerId == request.auth.uid &&
+                       request.auth.uid in incoming().authorizedUids &&
+                       incoming().keys().hasAll(['ownerId', 'authorizedUids', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'authorizedUids', 'actorName', 'actorRole', 'action', 'targetType', 'targetId', 'summary', 'createdAt']) &&
+                       isValidAuditLog(incoming());
+
+      allow update, delete: if false;
+    }
+  }
+}
