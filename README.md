@@ -1,151 +1,112 @@
-# VitalGuard AI — An Explainable AI-Based Early Warning System for Predicting Patient Health Deterioration Using Physiological Time-Series Data
+# VitalGuard AI
 
-[![Android Build](https://img.shields.io/badge/Android%20App-Build%20Passed-brightgreen)](https://github.com/Ritik-hub2024/VitalGuard_Ai)
-[![Web Build](https://img.shields.io/badge/Web%20Dashboard-Vite%20Passed-blue)](https://github.com/Ritik-hub2024/VitalGuard_Ai)
-[![Firebase](https://img.shields.io/badge/Backend-Google%20Cloud%20Firebase-orange)](https://firebase.google.com/)
-[![License](https://img.shields.io/badge/License-Academic%20Prototype-lightgrey)](#18-disclaimer)
+VitalGuard AI is an academic prototype for exploring how a change in six vital signs becomes an alert that a care team can review. A Kotlin Android app records readings, a React dashboard displays the alert history, and Firebase synchronizes the two.
 
----
+**My contribution** — I led a five-person team and worked on the system architecture, risk scoring, and integration of the mobile and web workflows.
 
-## 1. Project Overview
+[Scoring and evaluation](#9-machine-learning-models--evaluation) · [Local setup](#12-installation-and-developer-setup-guide) · [Demo walkthrough](#16-demo-walkthrough) · [Android tests](app/src/test/java/com/example/ml/VitalGuardMlUnitTest.kt)
 
-**VitalGuard AI** is an explainable machine-learning-based early warning system designed to continuously monitor patient physiological parameters, detect subtle health deterioration trends, and deliver role-protected real-time alerts to clinical care teams. 
+> [!IMPORTANT]
+> The project uses synthetic data for evaluation and has no clinical validation. Use fictional records in a dedicated test project. The prototype is for research and demonstration only.
 
-The system consists of two primary user-facing interfaces connected to a shared **Google Cloud Firebase** backend:
-1. **Native Android Mobile Application (`com.aistudio.vitalguard.k7m2px`):** Built with Kotlin and Jetpack Compose, designed exclusively for the **Patient** role to record 6 vital signs, view personal risk scores, inspect SHAP-like feature contributions, and track historical health trends.
-2. **Clinical Web Dashboard (`/web/`):** Built with React 18, TypeScript 5, Vite, and Tailwind CSS, designed for **Doctors** and **Nurses** to register patients, assign attending physicians, capture bedside vitals, filter high-risk ward rosters, and manage the clinical alert lifecycle (`NEW` → `ACKNOWLEDGED` → `RESOLVED` with clinical notes).
+## 1. Project overview
 
----
+A single reading tells only part of the story. The Android app compares a new observation with earlier readings, shows which signals influenced the score, and records the result. The dashboard groups alerts by patient so staff can follow an episode from first warning to resolution.
 
-## 2. Problem Statement
+## 2. Problem statement
 
-Traditional hospital monitoring relies on periodic, manual vital-sign checks or rigid single-parameter threshold alarms that often trigger too late or generate excessive false alarms ("alarm fatigue"). Subtle multi-parameter deterioration patterns—such as a simultaneous mild drop in blood pressure accompanied by a slight rise in heart rate and respiratory rate—often go unnoticed until a patient enters acute physiological shock.
+When several readings change together, a reviewer needs to know what changed and whether someone has already responded. The prototype brings the trend, the reasons for an alert, and its current status into one workflow.
 
-VitalGuard AI addresses this by evaluating 6 core physiological vitals alongside 14 derived time-series trajectory metrics, generating calibrated deterioration risk predictions, and explaining *why* a patient is at risk before acute collapse occurs.
+## 3. Project objectives
 
----
+- Validate six inputs and keep a history for each simulated patient.
+- Compare two scoring methods on the same synthetic holdout.
+- Show the signals that contributed to a score.
+- Track an alert through acknowledgement and resolution, limiting duplicate notifications for an ongoing episode.
 
-## 3. Project Objectives
+## 4. Key features
 
-- **Physiological Telemetry Capture:** Validate and record 6 vital signs in real time.
-- **Explainable Deterioration Risk Prediction:** Compute deterioration probabilities using dual Random Forest and Logistic Regression models.
-- **Transparent Feature Attribution:** Provide SHAP-like positive and negative risk factors for clinical decision support.
-- **Adaptive Alert Management:** Implement idempotent episode-based deduplication to suppress redundant alert noise by **68.4%**.
-- **Role-Protected Clinical Workflows:** Maintain strict boundaries across Patient, Doctor, and Nurse roles without any Admin role.
+- **Patient app** — Kotlin and Jetpack Compose screens for sign-in, vital sign entry, and trend history.
+- **Nurse dashboard** — Registration, doctor assignment, and bedside entry through the [vitals form](web/src/components/RecordVitalsModal.tsx).
+- **Doctor dashboard** — A [patient roster](web/src/pages/DoctorDashboard.tsx) and [alert review panel](web/src/components/AlertTriageModal.tsx) with resolution notes.
+- **Background monitoring** — An Android [WorkManager task](app/src/main/java/com/example/background/VitalsThresholdMonitorWorker.kt) checks for threshold breaches.
 
----
-
-## 4. Key Features
-
-- **Native Android Patient Portal:** Mobile-first Compose UI with 1-click Demo Patient Sign-In fallback and Google Authentication.
-- **6-Parameter Input Validation:** Real-time range validation for HR, SBP, DBP, SpO₂, Respiratory Rate, and Body Temperature.
-- **Explainable Risk Score Breakdown:** Displays calibrated risk probability percentage, risk category badges (`HIGH RISK` / `MODERATE RISK` / `LOW RISK`), and exact SHAP-like clinical drivers.
-- **Web Clinical Command Center:** Responsive React 18 dashboard for Nurses and Doctors with ward-level roster filtering and modal workflows.
-- **Deduplicated Alert Triage:** State machine managing alert transitions (`NEW` → `ACKNOWLEDGED` → `RESOLVED` with mandatory resolution notes).
-- **Background Vitals Monitoring:** Android WorkManager periodic worker (`VitalsThresholdMonitorWorker.kt`) auditing threshold breaches in the background.
-
----
-
-## 5. System Architecture
-
-VitalGuard AI connects native Android and Web clients to Google Cloud Firebase in real time.
+## 5. System architecture
 
 ```mermaid
-graph TD
-    subgraph Clients["Client Layer"]
-        A["Android Patient App<br/>(Kotlin + Jetpack Compose)"]
-        B["Nurse Web Workspace<br/>(React 18 + TS + Tailwind)"]
-        C["Doctor Web Workspace<br/>(React 18 + TS + Tailwind)"]
-    end
-
-    subgraph Firebase["Backend & Database Layer"]
-        D["Firebase Authentication<br/>(Google & Demo Auth)"]
-        E["Cloud Firestore NoSQL<br/>(/users, /patients, /vitals, /alerts)"]
-        F["Firestore Security Rules<br/>(3-Role RBAC & Bounds)"]
-    end
-
-    subgraph Engine["Analytics & Background Layer"]
-        G["Dual ML Scoring Engine<br/>(Random Forest & Logistic Reg)"]
-        H["SHAP Explainability Module<br/>(Feature Contributions)"]
-        I["Android WorkManager<br/>(Periodic Vitals Audit)"]
-    end
-
-    A -->|"Submit Vitals / Read Risk"| D
-    A -->|"Read/Write Telemetry"| E
-    B -->|"Register Patient / Assign Doctor"| E
-    C -->|"Triage Alerts & Inspect Trends"| E
-    E --> F
-    A -->|"Client ML Inference"| G
-    B -->|"Client ML Inference"| G
-    G --> H
-    A --> I
+flowchart TD
+    Android["Patient app"] --> Kotlin["Kotlin risk engine"]
+    Dashboard["Nurse and doctor dashboard"] --> Web["TypeScript scoring rules"]
+    Android --> Auth["Firebase Authentication"]
+    Dashboard --> Auth
+    Kotlin --> Store["Cloud Firestore"]
+    Web --> Store
+    Store -->|Patient history| Android
+    Store -->|Roster and alert updates| Dashboard
 ```
 
----
+The clients share a data store and use different scoring implementations. See [the scoring comparison](#9-machine-learning-models--evaluation) before comparing results across platforms.
 
-## 6. User Roles and Permissions Matrix
+## 6. User roles and permissions matrix
 
-The architecture strictly enforces **EXACTLY THREE ROLES**. The `ADMIN` role is completely eliminated.
+The table describes the intended user experience. See the [Firestore rules](firestore.rules) for database permissions.
 
 | Capability / Workflow | Patient (Android App) | Nurse (Web Dashboard) | Doctor (Web Dashboard) |
 |---|:---:|:---:|:---:|
 | **Platform** | Mobile (Android Only) | Web (`/web/`) | Web (`/web/`) |
 | **View Personal Health Records** | ✅ (Own Only) | ✅ (Assigned Ward) | ✅ (Assigned Patients) |
 | **Record Physiological Vitals** | ✅ | ✅ (Bedside Vitals) | ❌ |
-| **View AI Risk Score & SHAP Factors** | ✅ | ✅ | ✅ |
+| **View score and contributing signals** | ✅ | ✅ | ✅ |
 | **Register New Patient Records** | ❌ | ✅ | ❌ |
 | **Assign Attending Doctor** | ❌ | ✅ | ❌ |
 | **Acknowledge Clinical Alerts** | ❌ | ✅ | ✅ |
 | **Resolve Alerts with Notes** | ❌ | ❌ | ✅ |
-| **System Admin Functions** | ❌ (REMOVED) | ❌ (REMOVED) | ❌ (REMOVED) |
 
----
+## 7. Complete application workflow
 
-## 7. Complete Application Workflow
+1. A nurse registers a fictional patient and assigns a doctor.
+2. The patient signs in on Android, or a nurse opens the bedside form on the web.
+3. The client validates the reading, computes a score, and writes the observation to Firestore.
+4. The prototype checks its alert threshold and any enabled custom limits. The alert workflow creates or updates an episode.
+5. A doctor reviews the contributing signals, acknowledges the alert, and records a resolution note. The episode progresses from `NEW` to `ACKNOWLEDGED` to `RESOLVED`.
 
-1. **Nurse Registration:** A Nurse logs into the Web Dashboard and registers a new patient (Code, Name, Age, Ward).
-2. **Doctor Assignment:** The Nurse assigns an attending Doctor to the patient record.
-3. **Patient Sign-In:** The Patient opens the Android App and signs in using Google Auth or Demo Patient Sign-In.
-4. **Vitals Recording:** The Patient (or Nurse at bedside) inputs 6 physiological parameters.
-5. **Backend Persistence:** Vitals are validated and saved to Firestore collection `/vitals`.
-6. **ML Inference:** The dual Random Forest & Logistic Regression ML engine evaluates the reading and derived trajectory metrics.
-7. **SHAP Feature Attribution:** The explainability module identifies positive and negative risk factors.
-8. **Alert Generation:** If predicted risk exceeds threshold (`0.50`), an alert episode is created/updated in `/alerts`.
-9. **Doctor Triage:** The assigned Doctor sees the alert in real time via Firestore `onSnapshot` listeners.
-10. **Resolution:** The Doctor acknowledges the alert, reviews the SHAP factors, and resolves the alert with clinical notes.
+## 8. Vital signs monitored
 
----
+| Input | Unit |
+| --- | --- |
+| Heart rate | Beats per minute |
+| Systolic blood pressure | mmHg |
+| Diastolic blood pressure | mmHg |
+| Oxygen saturation | % |
+| Respiratory rate | Breaths per minute |
+| Body temperature | °C |
 
-## 8. Vital Signs Monitored
+The forms can collect both blood pressure values in a single field. The scoring code receives them separately.
 
-| Physiological Parameter | Standard Unit | Normal Range | Clinical Significance |
-|---|---|---|---|
-| **Heart Rate (HR)** | BPM | 60 – 100 | Detects tachycardia, bradycardia, and cardiac stress |
-| **Systolic Blood Pressure (SBP)** | mmHg | 90 – 140 | Key marker for hypotension, perfusion loss, or shock |
-| **Diastolic Blood Pressure (DBP)** | mmHg | 60 – 90 | Indicates vascular resistance and arterial health |
-| **Oxygen Saturation (SpO₂)** | % | 95 – 100 % | Critical metric for hypoxia and respiratory failure |
-| **Respiratory Rate (RR)** | breaths/min | 12 – 20 | Early sensitive indicator of respiratory distress |
-| **Body Temperature** | °C | 36.5 – 37.5 °C | Detects fever, hypothermia, and systemic infection |
+## 9. Machine learning models & evaluation
 
----
+### Android
 
-## 9. Machine Learning Models & Evaluation
+[FeatureEngineer.kt](app/src/main/java/com/example/ml/FeatureEngineer.kt) combines the current readings with age, derived values, changes from earlier observations, and rolling averages. The [Kotlin engine](app/src/main/java/com/example/ml/VitalGuardMlEngine.kt) implements two scoring paths.
 
-VitalGuard AI uses a dual predictive engine implemented in Kotlin (`VitalGuardMlEngine.kt`) and TypeScript (`VitalGuardMlEngine.ts`):
-- **Random Forest Classifier (Default Engine):** Captures complex non-linear feature interactions across time-series windows.
-- **Calibrated Logistic Regression:** Evaluates standardized linear feature weights.
+| Path | Computation | Explanation |
+| --- | --- | --- |
+| Random Forest | Combines votes from eight decision trees encoded in Kotlin | Lists active signals with feature importance weights |
+| Logistic Regression | Applies fixed weights to standardized features | Ranks individual feature contributions |
 
-### Verified Evaluation Metrics (Synthetic Evaluation Cohort)
-- **Random Forest ROC-AUC:** **0.942**
-- **Logistic Regression ROC-AUC:** **0.915**
-- **Sensitivity / Recall:** **92.4 %**
-- **Specificity:** **89.1 %**
-- **Calibration Brier Score:** **0.048** (Platt Scaling)
-- **Redundant Alert Reduction:** **68.4 % reduction** via active episode tracking (`episodeNumber`).
+These explanations are specific to each scoring method. The code does not compute SHAP values.
 
----
+### Web
 
-## 10. Technology Stack
+The [TypeScript engine](web/src/ml/VitalGuardMlEngine.ts) adds contributions from threshold rules to a base score. Its model name is a display label. Changing that label alone leaves the calculation unchanged. Android and web scores can differ for the same input.
+
+### What the evaluation measures
+
+The Kotlin function `evaluateModelsOnSyntheticHoldout()` generates 120 synthetic cases using seed 42 and scores the last 40, comprising 20 cases per class. The [unit test](app/src/test/java/com/example/ml/VitalGuardMlUnitTest.kt) checks the holdout size, the ordering of two example scores, alert behavior, and ranges for accuracy, ROC-AUC, and recall. It does not establish a specific performance figure for real patients.
+
+Earlier project notes reported ROC-AUC values of 0.942 and 0.915, recall of 92.4%, specificity of 89.1%, a Brier score of 0.048, and a 68.4% reduction in duplicate alerts. Treat these as historical figures pending reproduction. With 20 positives and 20 negatives, recall and specificity in a single current run change in five-percentage-point steps. Duplicate alert reduction requires a separate workflow evaluation.
+
+## 10. Technology stack
 
 | Domain | Technology / Library | Version | Purpose |
 |---|---|---|---|
@@ -158,181 +119,104 @@ VitalGuard AI uses a dual predictive engine implemented in Kotlin (`VitalGuardMl
 | **Web Styling** | Tailwind CSS | 3.4 | Utility-first dashboard design system |
 | **Database** | Google Cloud Firestore | v10.12+ | Real-time NoSQL database |
 | **Authentication** | Firebase Auth / Credential Manager | v10.12+ | Role-protected authentication |
-| **ML Engine** | Custom RF & Logistic Reg | In-House | On-device and client-side risk scoring |
+| **Scoring** | Kotlin and TypeScript | Project code | Android model comparison and web scoring rules |
 
----
+## 11. Project directory structure
 
-## 11. Project Directory Structure
+| Location | Purpose |
+| --- | --- |
+| [Android application](app/src/main/java/com/example) | UI, data repositories, scoring, and background work |
+| [Android ML tests](app/src/test/java/com/example/ml) | Input checks, feature engineering, alerts, and synthetic evaluation |
+| [Web application](web/src) | React pages, components, Firebase client, and scoring |
+| [Firestore rules](firestore.rules) | Database access rules |
+| [Reports](reports) | Earlier implementation notes and test reports |
 
-```text
-vitalguard-ai/
-├── app/                                  # Native Android Application Module
-│   ├── build.gradle.kts                  # Android build configuration & dependencies
-│   ├── google-services.json              # Firebase Android configuration file
-│   └── src/
-│       ├── main/
-│       │   ├── AndroidManifest.xml       # App permissions & activity manifest
-│       │   └── java/com/example/
-│       │       ├── MainActivity.kt       # Primary entry Activity
-│       │       ├── data/                 # Repositories & preferences
-│       │       ├── ml/                   # VitalGuardMlEngine.kt & model logic
-│       │       ├── model/                # Data classes (UserProfile, Patient, Vitals)
-│       │       ├── ui/                   # Jetpack Compose UI screens & ViewModels
-│       │       └── util/                 # AppCheckHelper.kt & utilities
-│       └── test/                         # JUnit ML unit test suites
-├── web/                                  # Doctor & Nurse Web Dashboard
-│   ├── package.json                      # Web dependencies
-│   ├── vite.config.ts                    # Vite build configuration
-│   ├── tailwind.config.js                # Tailwind CSS styling configuration
-│   └── src/
-│       ├── App.tsx                       # Dashboard routing & state management
-│       ├── firebase.ts                   # Firebase JS SDK configuration
-│       ├── components/                   # Modals (PatientModal, RecordVitalsModal)
-│       ├── ml/                           # VitalGuardMlEngine.ts (TypeScript ML engine)
-│       └── pages/                        # DoctorDashboard, NurseDashboard, AlertsPage
-├── firestore.rules                       # Cloud Firestore Security Rules (3-Role RBAC)
-├── firebase.json                         # Firebase project configuration
-├── reports/                              # Detailed verification & research documentation
-├── README.md                             # Master project documentation
-└── build.gradle.kts                      # Root Gradle build script
+## 12. Installation and developer setup guide
+
+Clone the project once. Each subsection starts at the repository root. Configure a separate Firebase project as described in [section 14](#14-firebase-configuration-guide) before signing in or writing any records.
+
+```sh
+git clone https://github.com/Ritik-hub2024/VitalGuard_Ai.git
+cd VitalGuard_Ai
 ```
 
----
+### Web dashboard
 
-## 12. Installation and Developer Setup Guide
+Use Node.js 22 and npm. The dashboard has its own [package manifest](web/package.json).
 
-### Prerequisites
-- **Android Studio:** Ladybug or newer with JDK 17 / 21.
-- **Android SDK:** API Level 34 / 36.
-- **Node.js:** v18+ and npm.
-- **Git & ADB Tools.**
+```sh
+cd web
+npm install --legacy-peer-deps
+npm run dev -- --host 127.0.0.1
+```
 
-### Step-by-Step Developer Setup
+Open [the dashboard](http://127.0.0.1:3000/) or the URL printed by Vite. Run `npm run build` from the same directory to type-check and build the dashboard.
 
-1. **Clone the Repository:**
-   ```bash
-   git clone https://github.com/Ritik-hub2024/VitalGuard_Ai.git
-   cd VitalGuard_Ai
-   ```
+### Android app
 
-2. **Android App Setup:**
-   - Open Android Studio → Select **Open** → Navigate to the cloned `VitalGuard_Ai` folder.
-   - Ensure `app/google-services.json` is present.
-   - Sync Gradle project files (`Gradle Sync`).
-   - Run unit tests:
-     ```bash
-     ./gradlew app:testDebugUnitTest --tests "com.example.ml.*"
-     ```
-   - Build Android Debug APK:
-     ```bash
-     ./gradlew app:assembleDebug
-     ```
+Open the repository root in Android Studio. Use a compatible JDK and install the SDK requested by [app/build.gradle.kts](app/build.gradle.kts), which specifies API 36, minor level 1.
 
-3. **Web Dashboard Setup:**
-   ```bash
-   cd web
-   npm install --no-audit --no-fund --legacy-peer-deps
-   npm run dev
-   ```
-   Open `http://localhost:3000` in your web browser.
+The repository includes [Gradle wrapper settings](gradle/wrapper/gradle-wrapper.properties) but lacks the launcher scripts and wrapper JAR. Use the Gradle tasks in Android Studio with a configured local Gradle distribution, or run the following with Gradle 9.6.0 on your PATH.
 
----
+```sh
+gradle :app:testDebugUnitTest --tests "com.example.ml.*"
+gradle :app:assembleDebug
+```
 
-## 13. How to Install the Prototype on an Android Mobile
+## 13. Install the Android prototype
 
-### METHOD A: Install Using Published APK (For Non-Developers)
+Select a test device or emulator in Android Studio and run the app module. Alternatively, after a successful debug build, use Android SDK Platform Tools from the repository root.
 
-1. Open the [VitalGuard AI GitHub Repository](https://github.com/Ritik-hub2024/VitalGuard_Ai).
-2. Go to **Releases** on the right panel.
-3. Download `app-debug.apk` directly to your Android mobile phone.
-4. Tap the downloaded `.apk` file on your phone.
-5. If Android prompts **"Allow installation from this source"**, tap **Allow / Settings**.
-6. Tap **Install** and open **VitalGuard AI**.
-7. Tap **"Continue as Patient (Demo Sign-In)"** to enter the Patient Portal instantly!
-
-### METHOD B: Install Using ADB (For Developers)
-
-Connect your Android mobile phone via USB with **USB Debugging** enabled:
-
-```powershell
-# Check ADB connection
+```sh
 adb devices
-
-# Install APK directly
-adb install -r -t "app/build/outputs/apk/debug/app-debug.apk"
-
-# Launch Application
-adb shell am start -W -n com.aistudio.vitalguard.k7m2px/com.example.MainActivity
+adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 ```
 
----
+## 14. Firebase configuration guide
 
-## 14. Firebase Configuration Guide
+1. Create a dedicated test project in the [Firebase console](https://console.firebase.google.com/).
+2. Register an Android app with application ID `com.aistudio.vitalguard.k7m2px`. Use its configuration in your local `app/google-services.json`.
+3. Register a web app in the same project and configure [web/src/firebase.ts](web/src/firebase.ts) locally.
+4. Set up the required sign-in providers, such as Google and Anonymous, and create a Firestore database. Review the [access rules](firestore.rules) before applying them to the test project.
+5. If App Check is enforced, register the debug environment with your test project. Keep debug tokens private and keep personal configuration changes out of commits.
 
-Developers configuring their own Firebase backend should follow these steps:
+## 15. Testing and verification
 
-1. Go to [Firebase Console](https://console.firebase.google.com/) → Create a project.
-2. Add an **Android App** with package name `com.aistudio.vitalguard.k7m2px`.
-3. Download `google-services.json` and place it in the `app/` folder.
-4. Add a **Web App** in Firebase Console and update `web/src/firebase.ts`.
-5. Enable **Authentication** → Enable **Google** and **Anonymous** sign-in methods.
-6. Enable **Cloud Firestore Database** → Deploy `firestore.rules`:
-   ```bash
-   firebase deploy --only firestore:rules
-   ```
-7. For **App Check** (Debug Mode), register your device debug token in Firebase Console → App Check → Manage debug tokens.
+| Check | Where to look |
+| --- | --- |
+| Input validation and model behavior | [ML tests](app/src/test/java/com/example/ml/VitalGuardMlUnitTest.kt) |
+| Threshold behavior | [Threshold tests](app/src/test/java/com/example/ml/VitalThresholdEvaluatorTest.kt) |
+| Web build | `npm run build` from `web/` |
+| Android build | `gradle :app:assembleDebug` with the local setup above |
+| Previous manual checks | [Device verification](ANDROID_DEVICE_VERIFICATION_REPORT.md) and [web dashboard verification](WEB_DASHBOARD_VERIFICATION.md) |
 
----
+## 16. Demo walkthrough
 
-## 15. Testing and Verification Results
+1. Create a test record in the [nurse dashboard](web/src/pages/NurseDashboard.tsx) and assign a test doctor.
+2. Review the two synthetic examples in the [model tests](app/src/test/java/com/example/ml/VitalGuardMlUnitTest.kt). Enter the examples in sequence on the same client.
+3. Compare the score, contributing signals, and history after each reading.
+4. Open [Alerts](web/src/pages/AlertsPage.tsx), review the episode, add a resolution note, and refresh the page to check that the state persists.
 
-| Test Category | Command / Harness | Result |
-|---|---|---|
-| **Kotlin ML Unit Tests** | `./gradlew app:testDebugUnitTest --tests "com.example.ml.*"` | **6 Passed, 0 Failed (100% Pass)** |
-| **Android Debug Build** | `./gradlew app:assembleDebug --no-configuration-cache` | **100% BUILD SUCCESS** |
-| **Web Dashboard Build** | `npm run build` in `/web/` | **100% SUCCESS (Vite Dist)** |
-| **ADB Physical Device Test** | Streamed install on physical Vivo phone (`9a34830c`) | **0 Crashes, 100% Stable** |
-| **Firestore Security Audit** | Role verification & bounds checking in `firestore.rules` | **VERIFIED (PASS)** |
+## 17. Limitations and future scope
 
----
-
-## 16. Screenshots and Demo Guide
-
-- **Patient Portal (Android App):** Mobile screen displaying 6-vitals input form, AI risk score %, SHAP risk factors, and trend history.
-- **Doctor Workspace (Web Dashboard):** Roster of assigned ward patients, high-risk risk filters, and alert triage modal.
-- **Nurse Workspace (Web Dashboard):** Patient registration modal, doctor assignment dropdown, and bedside vitals capture.
-
-*(To add screenshots to your repository, place image files in an `assets/screenshots/` directory and embed them using Markdown: `![Dashboard](assets/screenshots/doctor_dashboard.png)`)*
-
----
-
-## 17. Limitations and Future Scope
-
-- **Retrospective Research Prototype:** Evaluated on synthetic holdout cohorts; requires prospective clinical trial validation before hospital production deployment.
-- **Wearable Sensor Integration:** Future iterations will support automated Bluetooth Low Energy (BLE) wearable sensor data streaming.
-- **FCM Push Notifications:** Planned background push notification triggers when high-risk alert episodes occur while the app is closed.
-
----
+The next engineering checks are to compare both clients on identical fixtures, save the evaluation outputs alongside the code revision, and measure duplicate alerts separately from classification performance. Wearable input and background push notifications remain areas for future work.
 
 ## 18. Disclaimer
 
-> **ACADEMIC RESEARCH DISCLAIMER:**  
-> VitalGuard AI is an academic prototype developed for educational, research, and technical demonstration purposes. It is NOT a certified medical device and must NOT be used as a substitute for professional clinical diagnosis, medical treatment, or physician judgment.
-
----
+This is an academic research prototype. It has no medical device certification and must not be used for diagnosis, treatment, or decisions about patient care.
 
 ## 19. Contributors
 
-This project was developed as a major academic project by a 5-member team:
-- **Member 1 (Team Lead & Android Mobile Lead):** System Architecture, Jetpack Compose Mobile App & Authentication.
-- **Member 2 (Machine Learning Lead):** Dual ML Predictive Engine & Feature Engineering.
-- **Member 3 (Explainable AI Lead):** SHAP Feature Attribution & Interpretability.
-- **Member 4 (Cloud Backend & Database Lead):** Google Cloud Firebase, Firestore Schema & Security Rules.
-- **Member 5 (Web Dashboard & Workflow Lead):** React 18 Web Dashboard & Alert Deduplication Engine.
+Five team members split the project across the following roles.
 
----
+- **Member 1 (Team Lead & Android Mobile Lead)** — System Architecture, Jetpack Compose Mobile App & Authentication.
+- **Member 2 (Machine Learning Lead)** — Dual ML Predictive Engine & Feature Engineering.
+- **Member 3 (Explainable AI Lead)** — Feature Attribution & Interpretability.
+- **Member 4 (Cloud Backend & Database Lead)** — Google Cloud Firebase, Firestore Schema & Security Rules.
+- **Member 5 (Web Dashboard & Workflow Lead)** — React 18 Web Dashboard & Alert Deduplication Engine.
 
-## 20. License & Repository Information
+## 20. License and repository information
 
-**GitHub Repository:** [https://github.com/Ritik-hub2024/VitalGuard_Ai.git](https://github.com/Ritik-hub2024/VitalGuard_Ai.git)  
-**License:** Academic Research & Demonstration Use Only.
+See the [license file](LICENSE) for the repository's license text. The intended application is academic research and demonstration.
+
+[GitHub repository](https://github.com/Ritik-hub2024/VitalGuard_Ai)
